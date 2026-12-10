@@ -2,7 +2,10 @@ mod crypt;
 mod db;
 mod login;
 mod password;
-use crate::{login::Login, password::Password};
+use crate::{
+    login::{Login, LoginInputField},
+    password::Password,
+};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::{
     DefaultTerminal, Frame,
@@ -192,7 +195,7 @@ impl App {
         let username_scroll = self.login_screen.username.visual_scroll(width as usize);
         let password_scroll = self.login_screen.password.visual_scroll(width as usize);
 
-        let block = Block::bordered().title("Krabbypatty Login");
+        let block = Block::bordered().title("Krabbypatty Login").title_bottom("Tab or Enter = Next, Enter = Submit");
         [
             self.login_screen.username_area,
             self.login_screen.password_area,
@@ -336,6 +339,12 @@ impl App {
                     self.login_screen.focussed_input_field.next();
             }
             (_, KeyCode::Enter) => {
+                // Go to the next input field if user hits enter before end input field
+                if self.login_screen.focussed_input_field == LoginInputField::Username {
+                    self.login_screen.focussed_input_field =
+                        self.login_screen.focussed_input_field.next();
+                    return;
+                }
                 self.is_logged_in = true;
             }
             _ => match self.login_screen.focussed_input_field {
@@ -347,9 +356,7 @@ impl App {
                     }
                     _ => {
                         self.login_screen.username.handle(InputRequest::InsertChar(
-                            key.code.as_char().expect(
-                                "Failed to read character in username field on login screen",
-                            ),
+                            key.code.as_char().unwrap_or_default(),
                         ));
                     }
                 },
@@ -361,9 +368,7 @@ impl App {
                     }
                     _ => {
                         self.login_screen.password.handle(InputRequest::InsertChar(
-                            key.code
-                                .as_char()
-                                .expect("Failed to read in password field on "),
+                            key.code.as_char().unwrap_or_default(),
                         ));
                     }
                 },
