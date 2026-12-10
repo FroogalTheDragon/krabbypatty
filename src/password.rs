@@ -1,7 +1,8 @@
+use crate::crypt;
+use age::secrecy::SecretString;
 use turso::Connection;
 
-use crate::crypt;
-
+/// A decrypted password being displayed on the stored password list
 #[derive(Debug, Default, PartialEq)]
 pub struct Password {
     pub url: String,
@@ -9,6 +10,7 @@ pub struct Password {
     pub password: String,
 }
 
+/// An encrypted password stored in the database
 pub struct PasswordEncrypted {
     pub url: Vec<u8>,
     pub username: Vec<u8>,
@@ -24,6 +26,11 @@ impl Password {
             password,
         }
     }
+
+    /// Encrypt plaintext password struct and return a PasswordEncrypted
+    // pub fn encrypt(&self, key: SecretString) -> Result<PasswordEncrypted, age::EncryptError> {
+        
+    // }
 
     /// Store this instance of Password
     pub async fn store(&self, db: &Connection) -> turso::Result<u64> {
@@ -62,6 +69,11 @@ impl PasswordEncrypted {
             password,
         }
     }
+
+    //
+    pub fn decrypt(&self, key: SecretString) -> Result<Password, age::DecryptError> {
+        Ok(Password::default())
+    }
 }
 
 #[cfg(test)]
@@ -88,19 +100,14 @@ mod tests {
         ]
     }
 
-    fn cleanup_tests() {
-        std::fs::remove_file("test.db").unwrap();
-        std::fs::remove_file("test.db-wal").unwrap();
-    }
-
     #[tokio::test]
     async fn test_store() {
-        PasswordDb::new("test.db".to_string())
+        PasswordDb::new("test_1.db".to_string())
             .create_password_table()
             .await
             .unwrap();
 
-        let test_db = PasswordDb::new(String::from("test.db"))
+        let test_db = PasswordDb::new(String::from("test_1.db"))
             .build()
             .await
             .unwrap();
@@ -115,16 +122,17 @@ mod tests {
         let result = test_password.store(&db_conn).await.unwrap();
 
         assert_eq!(result, 1);
-        cleanup_tests();
+        std::fs::remove_file("test_1.db").expect("Failed to remove test database file");
+        std::fs::remove_file("test_1.db-wal").expect("Failed to remove test database file");
     }
 
     #[tokio::test]
     async fn test_get_passwords() {
-        PasswordDb::new("test.db".to_string())
+        PasswordDb::new("test_2.db".to_string())
             .create_password_table()
             .await
             .unwrap();
-        let table = PasswordDb::new(String::from("test.db"))
+        let table = PasswordDb::new(String::from("test_2.db"))
             .build()
             .await
             .unwrap();
@@ -139,6 +147,7 @@ mod tests {
         for (i, password) in result.iter().enumerate() {
             assert_eq!(*password, generate_test_passwords()[i]);
         }
-        cleanup_tests();
+        std::fs::remove_file("test_2.db").expect("Failed to remove test database file");
+        std::fs::remove_file("test_2.db-wal").expect("Failed to remove test database file");
     }
 }
