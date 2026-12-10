@@ -71,4 +71,14 @@ mod tests {
         let test_login_widget = Login::default();
         dbg!(test_login_widget);
     }
+
+    #[test]
+    fn test_login_input_field_next() {
+        let mut test_login_field = LoginInputField::default();
+        assert_eq!(test_login_field, LoginInputField::Username);
+        test_login_field = test_login_field.next();
+        assert_eq!(test_login_field, LoginInputField::Password);
+        test_login_field = test_login_field.next();
+        assert_eq!(test_login_field, LoginInputField::Username);
+    }
 }
