@@ -8,7 +8,7 @@ use ratatui::{
     DefaultTerminal, Frame,
     layout::{Constraint, Direction, Layout},
     style::{Color, Style},
-    widgets::{Block, Clear, List, ListItem, ListState, Padding, Paragraph, Widget},
+    widgets::{Block, Clear, List, ListItem, ListState, Paragraph, Widget},
 };
 use tui_input::{Input, InputRequest};
 
@@ -55,12 +55,16 @@ pub struct App {
     /// Is the new password pop up being shown?
     show_new_pass_popup: bool,
 
+    /// Saved passwords should mirror database state
     stored_passwords: Vec<Password>,
 
+    /// The current password we have selected
     selected_password: Password,
 
+    /// State of our password list ex. which one we have currently selected
     list_state: ListState,
 
+    /// Login screen custom ratatui widget
     login_screen: Login,
 
     is_logged_in: bool,
@@ -183,7 +187,58 @@ impl App {
         frame.render_stateful_widget(list_widget, frame.area(), &mut self.list_state);
     }
 
-    pub fn render_login_screen(&self, frame: &mut Frame) {
+    pub fn render_login_screen(&mut self, frame: &mut Frame) {
+        let width = self.login_screen.username_area.width.max(3) - 3;
+        let username_scroll = self.login_screen.username.visual_scroll(width as usize);
+        let password_scroll = self.login_screen.password.visual_scroll(width as usize);
+
+        let block = Block::bordered().title("Krabbypatty Login");
+        [
+            self.login_screen.username_area,
+            self.login_screen.password_area,
+        ] = block
+            .inner(
+                frame
+                    .area()
+                    .centered(Constraint::Percentage(40), Constraint::Ratio(1, 3)),
+            )
+            .layout(&Layout::new(
+                Direction::Vertical,
+                [Constraint::Max(3), Constraint::Max(3)].iter(),
+            ));
+
+        let x = match self.login_screen.focussed_input_field {
+            login::LoginInputField::Username => {
+                self.login_screen
+                    .username
+                    .visual_cursor()
+                    .max(username_scroll)
+                    - username_scroll
+                    + 1
+            }
+            login::LoginInputField::Password => {
+                self.login_screen
+                    .password
+                    .visual_cursor()
+                    .max(password_scroll)
+                    - password_scroll
+                    + 1
+            }
+        };
+
+        // Set cursor position based on selected field
+        match self.login_screen.focussed_input_field {
+            login::LoginInputField::Username => frame.set_cursor_position((
+                self.login_screen.username_area.x + x as u16,
+                self.login_screen.username_area.y + 1,
+            )),
+            login::LoginInputField::Password => frame.set_cursor_position((
+                self.login_screen.password_area.x + x as u16,
+                self.login_screen.password_area.y + 1,
+            )),
+        }
+
+        frame.render_widget(block, frame.area());
         frame.render_widget(self.login_screen.clone(), frame.area());
     }
 
@@ -283,7 +338,36 @@ impl App {
             (_, KeyCode::Enter) => {
                 self.is_logged_in = true;
             }
-            _ => {}
+            _ => match self.login_screen.focussed_input_field {
+                login::LoginInputField::Username => match (key.modifiers, key.code) {
+                    (_, KeyCode::Backspace) => {
+                        self.login_screen
+                            .username
+                            .handle(InputRequest::DeletePrevChar);
+                    }
+                    _ => {
+                        self.login_screen.username.handle(InputRequest::InsertChar(
+                            key.code.as_char().expect(
+                                "Failed to read character in username field on login screen",
+                            ),
+                        ));
+                    }
+                },
+                login::LoginInputField::Password => match (key.modifiers, key.code) {
+                    (_, KeyCode::Backspace) => {
+                        self.login_screen
+                            .password
+                            .handle(InputRequest::DeletePrevChar);
+                    }
+                    _ => {
+                        self.login_screen.password.handle(InputRequest::InsertChar(
+                            key.code
+                                .as_char()
+                                .expect("Failed to read in password field on "),
+                        ));
+                    }
+                },
+            },
         }
     }
 
@@ -309,9 +393,4 @@ impl App {
     fn quit(&mut self) {
         self.running = false;
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
 }

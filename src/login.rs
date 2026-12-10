@@ -1,12 +1,13 @@
-use crossterm::event::{Event, KeyCode, KeyEvent};
+use crossterm::{event::{Event, KeyCode, KeyEvent}, execute};
 use ratatui::{
-    layout::{Constraint, Direction, Layout},
+    buffer::Buffer,
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Style},
     widgets::{Block, Padding, Paragraph, Widget},
 };
-use tui_input::{Input, StateChanged, backend::crossterm::EventHandler};
+use tui_input::{Input, InputRequest::SetCursor, StateChanged, backend::crossterm::EventHandler};
 
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub enum LoginInputField {
     #[default]
     Username,
@@ -22,75 +23,49 @@ impl LoginInputField {
     }
 }
 
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Login {
     pub username: Input,
     pub password: Input,
+    pub username_area: Rect,
+    pub password_area: Rect,
     pub focussed_input_field: LoginInputField,
 }
 
 impl Login {
-    pub fn handle_key(&mut self, event: Event) -> color_eyre::Result<()> {
-        if event.is_key_press() {
-            match event.as_key_press_event() {
-                Some(key_event) => match key_event.code {
-                    KeyCode::Tab => {
-                        self.focussed_input_field = self.focussed_input_field.next();
-                    }
-                    KeyCode::Enter => {
-
-                    },
-                    _ => match self.focussed_input_field {
-                        LoginInputField::Username => {
-                            self.username
-                                .clone()
-                                .handle_event(&event)
-                                .expect("Failed to handle key event on login screen");
-                        }
-                        LoginInputField::Password => {
-                            self.password
-                                .clone()
-                                .handle_event(&event)
-                                .expect("Failed to password input on login screen");
-                        }
-                    },
-                },
-                None => {}
-            }
-        }
-        Ok(())
-    }
-}
-
-impl Widget for Login {
-    fn render(self, area: ratatui::prelude::Rect, buf: &mut ratatui::prelude::Buffer)
-    where
-        Self: Sized,
-    {
-        let block = Block::bordered().title("Krabbypatty Login");
-
+    pub fn render_login_fields(&mut self, area: Rect, buf: &mut Buffer) {
         let [username_style, password_style] = match self.focussed_input_field {
-            LoginInputField::Username => [Style::new().fg(Color::Yellow), Style::default()],
-            LoginInputField::Password => [Style::default(), Style::new().fg(Color::Yellow)],
+            LoginInputField::Username => [Style::new().fg(Color::Yellow).bold(), Style::default()],
+            LoginInputField::Password => [Style::default(), Style::new().fg(Color::Yellow).bold()],
         };
-
-        let [username_area, password_area] = block
-            .inner(area.centered(Constraint::Percentage(40), Constraint::Ratio(1, 3)))
-            .layout(&Layout::new(
-                Direction::Vertical,
-                [Constraint::Max(3), Constraint::Max(3)].iter(),
-            ));
-
-        block.render(area, buf);
 
         Paragraph::new(self.username.value())
             .style(username_style)
             .block(Block::bordered().title("Username"))
-            .render(username_area, buf);
+            .render(self.username_area, buf);
 
         Paragraph::new(self.password.value())
-            .style(password_style   )
+            .style(password_style)
             .block(Block::bordered().title("Password"))
-            .render(password_area, buf);
+            .render(self.password_area, buf);
+    }
+}
+
+impl Widget for Login {
+    fn render(mut self, area: Rect, buf: &mut Buffer)
+    where
+        Self: Sized,
+    {
+        self.render_login_fields(area, buf);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_render_login_fields() {
+        let test_login_widget = Login::default();
+        dbg!(test_login_widget);
     }
 }
