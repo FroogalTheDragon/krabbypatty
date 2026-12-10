@@ -1,4 +1,7 @@
-use crossterm::{event::{Event, KeyCode, KeyEvent}, execute};
+use crossterm::{
+    event::{Event, KeyCode, KeyEvent},
+    execute,
+};
 use ratatui::{
     buffer::Buffer,
     layout::{Constraint, Direction, Layout, Rect},
@@ -7,7 +10,7 @@ use ratatui::{
 };
 use tui_input::{Input, InputRequest::SetCursor, StateChanged, backend::crossterm::EventHandler};
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub enum LoginInputField {
     #[default]
     Username,
@@ -35,13 +38,13 @@ pub struct Login {
 impl Login {
     pub fn render_login_fields(&mut self, area: Rect, buf: &mut Buffer) {
         let [username_style, password_style] = match self.focussed_input_field {
-            LoginInputField::Username => [Style::new().fg(Color::Yellow).bold(), Style::default()],
-            LoginInputField::Password => [Style::default(), Style::new().fg(Color::Yellow).bold()],
+            LoginInputField::Username => [Style::new().bg(Color::Green).bold(), Style::default()],
+            LoginInputField::Password => [Style::default(), Style::new().bg(Color::Green).bold()],
         };
 
         Paragraph::new(self.username.value())
-            .style(username_style)
-            .block(Block::bordered().title("Username"))
+            // .style(username_style)
+            .block(Block::bordered().style(username_style).title("Username"))
             .render(self.username_area, buf);
 
         Paragraph::new(self.password.value())
