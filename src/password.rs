@@ -1,5 +1,8 @@
 use crate::crypt;
-use age::secrecy::SecretString;
+use age::{
+    pq::{Identity, Recipient},
+    secrecy::SecretString,
+};
 use turso::Connection;
 
 /// A decrypted password being displayed on the stored password list
@@ -11,6 +14,7 @@ pub struct Password {
 }
 
 /// An encrypted password stored in the database
+#[derive(Debug, PartialEq)]
 pub struct PasswordEncrypted {
     pub url: Vec<u8>,
     pub username: Vec<u8>,
@@ -28,9 +32,55 @@ impl Password {
     }
 
     /// Encrypt plaintext password struct and return a PasswordEncrypted
-    // pub fn encrypt(&self, key: SecretString) -> Result<PasswordEncrypted, age::EncryptError> {
-        
-    // }
+    pub fn encrypt(&self, key: &Recipient) -> Result<PasswordEncrypted, age::EncryptError> {
+        Ok(PasswordEncrypted {
+            url: crypt::encrypt(key, &self.url)?,
+            username: crypt::encrypt(key, &self.username)?,
+            password: crypt::encrypt(key, &self.password)?,
+        })
+    }
+}
+
+impl PasswordEncrypted {
+    pub fn new(url: Vec<u8>, username: Vec<u8>, password: Vec<u8>) -> Self {
+        Self {
+            url,
+            username,
+            password,
+        }
+    }
+
+    /// Get passwords from the database and return a vector of Password structs
+    pub async fn get_passwords(
+        db: &Connection,
+        key: &Identity,
+    ) -> turso::Result<Vec<PasswordEncrypted>> {
+        let mut result = db.query("SELECT * FROM passwords", ()).await?;
+        let mut passwords = vec![];
+        while let Some(row) = result.next().await? {
+            passwords.push(PasswordEncrypted::new(
+                row.get::<Vec<u8>>(0).expect("Failed to get URL value."),
+                row.get::<Vec<u8>>(1).expect("Failed to get username value"),
+                row.get::<Vec<u8>>(2).expect("Failed to get password value"),
+            ));
+        }
+        Ok(passwords)
+    }
+
+    //
+    pub fn decrypt(&self, key: &Identity) -> Result<Password, age::DecryptError> {
+        Ok(Password {
+            url: crypt::decrypt(key, &self.url)?
+                .try_into()
+                .expect("Failed to convert decrypted chars to String decrypting url"),
+            username: crypt::decrypt(key, &self.username)?
+                .try_into()
+                .expect("Failed to convert decrypted chars to String decrypting username"),
+            password: crypt::decrypt(key, &self.password)?
+                .try_into()
+                .expect("Failed to convert characters to string"),
+        })
+    }
 
     /// Store this instance of Password
     pub async fn store(&self, db: &Connection) -> turso::Result<u64> {
@@ -45,40 +95,15 @@ impl Password {
             )
             .await?)
     }
-
-    /// Get passwords from the database and return a vector of Password structs
-    pub async fn get_passwords(db: &Connection) -> turso::Result<Vec<Password>> {
-        let mut result = db.query("SELECT * FROM passwords", ()).await?;
-        let mut passwords = vec![];
-        while let Some(row) = result.next().await.unwrap() {
-            passwords.push(Password::new(
-                row.get::<String>(0).expect("Failed to get URL value."),
-                row.get::<String>(1).expect("Failed to get username value"),
-                row.get::<String>(2).expect("Failed to get password value"),
-            ));
-        }
-        Ok(passwords)
-    }
-}
-
-impl PasswordEncrypted {
-    pub fn new(url: Vec<u8>, username: Vec<u8>, password: Vec<u8>) -> Self {
-        Self {
-            url,
-            username,
-            password,
-        }
-    }
-
-    //
-    pub fn decrypt(&self, key: SecretString) -> Result<Password, age::DecryptError> {
-        Ok(Password::default())
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{db::PasswordDb, password::Password};
+    use crate::{
+        crypt,
+        db::PasswordDb,
+        password::{Password, PasswordEncrypted},
+    };
 
     fn generate_test_passwords() -> Vec<Password> {
         vec![
@@ -102,6 +127,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_store() {
+        let key = crypt::generate_key();
+        let pub_key = crypt::generate_pub_key(&key);
+
+        // Create test password table
         PasswordDb::new("test_1.db".to_string())
             .create_password_table()
             .await
@@ -119,15 +148,26 @@ mod tests {
             String::from("password123"),
         );
 
-        let result = test_password.store(&db_conn).await.unwrap();
+        let result = test_password
+            .encrypt(&pub_key)
+            .unwrap()
+            .store(&db_conn)
+            .await
+            .unwrap();
 
         assert_eq!(result, 1);
+
+        // Clean up after testing
         std::fs::remove_file("test_1.db").expect("Failed to remove test database file");
         std::fs::remove_file("test_1.db-wal").expect("Failed to remove test database file");
     }
 
     #[tokio::test]
     async fn test_get_passwords() {
+        let key = crypt::generate_key();
+        let pub_key = crypt::generate_pub_key(&key);
+
+        // Create test password table
         PasswordDb::new("test_2.db".to_string())
             .create_password_table()
             .await
@@ -139,15 +179,41 @@ mod tests {
         let conn = table.connect().unwrap();
 
         for password in generate_test_passwords() {
-            password.store(&conn).await.unwrap();
+            password
+                .encrypt(&pub_key)
+                .unwrap()
+                .store(&conn)
+                .await
+                .unwrap();
         }
 
-        let result = Password::get_passwords(&conn).await.unwrap();
+        let result = PasswordEncrypted::get_passwords(&conn, &key).await.unwrap();
 
-        for (i, password) in result.iter().enumerate() {
-            assert_eq!(*password, generate_test_passwords()[i]);
+        assert_eq!(result.len(), 3);
+
+        for (i, password_encrypted) in result.iter().enumerate() {
+            assert_eq!(
+                password_encrypted.decrypt(&key).unwrap(),
+                generate_test_passwords()[i]
+            );
         }
+
+        // Clean up after testing
         std::fs::remove_file("test_2.db").expect("Failed to remove test database file");
         std::fs::remove_file("test_2.db-wal").expect("Failed to remove test database file");
+    }
+
+    #[test]
+    fn test_password_encrypt_and_decrypt() {
+        let private_key = crypt::generate_key();
+        let pub_key = crypt::generate_pub_key(&private_key);
+        let test_password = Password::new(
+            "https://www.beans.com".to_string(),
+            "test-username".to_string(),
+            "pasword1234".to_string(),
+        );
+        let test_password_encrypted = test_password.encrypt(&pub_key).unwrap();
+        let test_passwrod_decrypted = test_password_encrypted.decrypt(&private_key).unwrap();
+        assert_eq!(test_passwrod_decrypted, test_password);
     }
 }
