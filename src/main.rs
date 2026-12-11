@@ -195,7 +195,9 @@ impl App {
         let username_scroll = self.login_screen.username.visual_scroll(width as usize);
         let password_scroll = self.login_screen.password.visual_scroll(width as usize);
 
-        let block = Block::bordered().title("Krabbypatty Login").title_bottom("Tab or Enter = Next, Enter = Submit");
+        let block = Block::bordered()
+            .title("Krabbypatty Login")
+            .title_bottom("Tab or Enter = Next, Enter = Submit");
         [
             self.login_screen.username_area,
             self.login_screen.password_area,
