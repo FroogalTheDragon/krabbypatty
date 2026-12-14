@@ -1,8 +1,5 @@
 use crate::crypt;
-use age::{
-    pq::{Identity, Recipient},
-    secrecy::SecretString,
-};
+use age::pq::{Identity, Recipient};
 use turso::Connection;
 
 /// A decrypted password being displayed on the stored password list
