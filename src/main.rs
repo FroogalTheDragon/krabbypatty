@@ -2,9 +2,11 @@ mod crypt;
 mod db;
 mod login;
 mod password;
+mod setup;
 use crate::{
     login::{Login, LoginInputField},
     password::Password,
+    setup::SetupWidget,
 };
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::{
@@ -69,6 +71,8 @@ pub struct App {
 
     /// Login screen custom ratatui widget
     login_screen: Login,
+
+    setup_screen: SetupWidget,
 
     is_logged_in: bool,
 
@@ -148,6 +152,7 @@ impl App {
         // let inner_area = popup_block.inner(centered_area);
         // frame.render_widget(your_widget, inner_area);
 
+        // Set our cursor position
         match self.focussed_field {
             InputField::Url => {
                 let x = self.new_pass_url.visual_cursor().max(url_scroll) - url_scroll + 1;
@@ -247,6 +252,77 @@ impl App {
         frame.render_widget(self.login_screen.clone(), frame.area());
     }
 
+    pub fn render_setup_screen(&mut self, frame: &mut Frame) {
+        let width = self.setup_screen.username_area.width.max(3) - 3;
+        let username_scroll = self.setup_screen.username.visual_scroll(width as usize);
+        let password_scroll = self.setup_screen.password.visual_scroll(width as usize);
+        let confirm_password_scroll = self
+            .setup_screen
+            .confirm_password
+            .visual_scroll(width as usize);
+        let block = Block::bordered().title("Krabbypatty Setup");
+
+        [
+            self.setup_screen.username_area,
+            self.setup_screen.password_area,
+            self.setup_screen.confirm_password_area,
+        ] = block
+            .inner(
+                frame
+                    .area()
+                    .centered(Constraint::Percentage(50), Constraint::Ratio(1, 4)),
+            )
+            .layout(&Layout::new(
+                Direction::Vertical,
+                [Constraint::Max(3), Constraint::Max(3), Constraint::Max(3)].iter(),
+            ));
+
+        let x = match self.setup_screen.focussed_field {
+            setup::SetupWidgetField::Username => {
+                self.setup_screen
+                    .username
+                    .visual_cursor()
+                    .max(username_scroll)
+                    - username_scroll
+                    + 1
+            }
+            setup::SetupWidgetField::Password => {
+                self.setup_screen
+                    .password
+                    .visual_cursor()
+                    .max(password_scroll)
+                    - password_scroll
+                    + 1
+            }
+            setup::SetupWidgetField::ConfirmPassword => {
+                self.setup_screen
+                    .confirm_password
+                    .visual_cursor()
+                    .max(confirm_password_scroll)
+                    - confirm_password_scroll
+                    + 1
+            }
+        };
+
+        match self.setup_screen.focussed_field {
+            setup::SetupWidgetField::Username => frame.set_cursor_position((
+                self.setup_screen.username_area.x + x as u16,
+                self.setup_screen.username_area.y + 1,
+            )),
+            setup::SetupWidgetField::Password => frame.set_cursor_position((
+                self.setup_screen.password_area.x + x as u16,
+                self.setup_screen.password_area.y + 1,
+            )),
+            setup::SetupWidgetField::ConfirmPassword => frame.set_cursor_position((
+                self.setup_screen.confirm_password_area.x + x as u16,
+                self.setup_screen.confirm_password_area.y + 1,
+            )),
+        }
+
+        frame.render_widget(block, frame.area());
+        frame.render_widget(self.setup_screen.clone(), frame.area());
+    }
+
     /// Renders the user interface.
     ///
     /// This is where you add new widgets. See the following resources for more information:
@@ -254,13 +330,17 @@ impl App {
     /// - <https://docs.rs/ratatui/latest/ratatui/widgets/index.html>
     /// - <https://github.com/ratatui/ratatui/tree/main/ratatui-widgets/examples>
     fn render(&mut self, frame: &mut Frame) {
-        if self.is_logged_in {
-            self.render_password_list(frame);
-            if self.show_new_pass_popup {
-                self.render_newpass_popup(frame);
+        if setup::app_dir_exists() {
+            if self.is_logged_in {
+                self.render_password_list(frame);
+                if self.show_new_pass_popup {
+                    self.render_newpass_popup(frame);
+                }
+            } else {
+                self.render_login_screen(frame);
             }
         } else {
-            self.render_login_screen(frame);
+            self.render_setup_screen(frame);
         }
     }
 
@@ -332,6 +412,38 @@ impl App {
         }
     }
 
+    /// Handle key events while the setup screen is rendered
+    pub fn handle_key_setup_screen(&mut self, key: KeyEvent) {
+        match (key.modifiers, key.code) {
+            (_, KeyCode::Down) | (_, KeyCode::Tab) => {
+                self.setup_screen.focussed_field = self.setup_screen.focussed_field.next()
+            }
+            (_, KeyCode::Enter) => {} // self.setup_screen_submit(),
+            _ => match self.setup_screen.focussed_field {
+                setup::SetupWidgetField::Username => match (key.modifiers, key.code) {
+                    _ => {
+                        self.setup_screen
+                            .username
+                            .handle(InputRequest::InsertChar(key.code.as_char().unwrap()));
+                    }
+                },
+                setup::SetupWidgetField::Password => {
+                    self.setup_screen
+                        .password
+                        .handle(InputRequest::InsertChar(key.code.as_char().unwrap()));
+                }
+                setup::SetupWidgetField::ConfirmPassword => {
+                    self.setup_screen
+                        .confirm_password
+                        .handle(InputRequest::InsertChar(key.code.as_char().unwrap()));
+                }
+            },
+        }
+    }
+
+    /// Handle the enter key or submit event when the setup screen is rendered
+    fn setup_screen_submit() {}
+
     /// Handle keys when user is not logged in
     pub fn handle_key_login_screen(&mut self, key: KeyEvent) {
         match (key.modifiers, key.code) {
@@ -380,19 +492,29 @@ impl App {
 
     /// Handles general key events and updates the state of [`App`].
     fn on_key_event(&mut self, key: KeyEvent) -> color_eyre::Result<()> {
-        if self.is_logged_in {
-            match self.show_new_pass_popup {
-                false => {
-                    self.handle_key_password_list(key);
-                }
-                true => {
-                    self.handle_key_popup(key);
-                }
-            }
-        } else {
-            self.handle_key_login_screen(key);
+        match (key.modifiers, key.code) {
+            (_, KeyCode::Esc) | (KeyModifiers::CONTROL, KeyCode::Char('c')) => self.quit(),
+            _ => match setup::app_dir_exists() {
+                true => match (key.modifiers, key.code) {
+                    (_, KeyCode::Esc) | (KeyModifiers::CONTROL, KeyCode::Char('c')) => self.quit(),
+                    _ => {
+                        if self.is_logged_in {
+                            match self.show_new_pass_popup {
+                                false => {
+                                    self.handle_key_password_list(key);
+                                }
+                                true => {
+                                    self.handle_key_popup(key);
+                                }
+                            }
+                        } else {
+                            self.handle_key_login_screen(key);
+                        }
+                    }
+                },
+                false => self.handle_key_setup_screen(key),
+            },
         }
-
         Ok(())
     }
 
