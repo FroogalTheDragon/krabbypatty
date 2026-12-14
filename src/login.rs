@@ -1,14 +1,10 @@
-use crossterm::{
-    event::{Event, KeyCode, KeyEvent},
-    execute,
-};
 use ratatui::{
     buffer::Buffer,
-    layout::{Constraint, Direction, Layout, Rect},
+    layout::Rect,
     style::{Color, Style},
-    widgets::{Block, Padding, Paragraph, Widget},
+    widgets::{Block, Paragraph, Widget},
 };
-use tui_input::{Input, InputRequest::SetCursor, StateChanged, backend::crossterm::EventHandler};
+use tui_input::Input;
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub enum LoginInputField {
@@ -36,7 +32,7 @@ pub struct Login {
 }
 
 impl Login {
-    pub fn render_login_fields(&mut self, area: Rect, buf: &mut Buffer) {
+    pub fn render_login_fields(&mut self, _area: Rect, buf: &mut Buffer) {
         let [username_style, password_style] = match self.focussed_input_field {
             LoginInputField::Username => [Style::new().bg(Color::Green).bold(), Style::default()],
             LoginInputField::Password => [Style::default(), Style::new().bg(Color::Green).bold()],
