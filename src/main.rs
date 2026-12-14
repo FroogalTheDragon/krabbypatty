@@ -418,7 +418,9 @@ impl App {
             (_, KeyCode::Down) | (_, KeyCode::Tab) => {
                 self.setup_screen.focussed_field = self.setup_screen.focussed_field.next()
             }
-            (_, KeyCode::Enter) => {} // self.setup_screen_submit(),
+            (_, KeyCode::Enter) => {
+                todo!("Call submit function here")
+            } // self.setup_screen_submit(),
             _ => match self.setup_screen.focussed_field {
                 setup::SetupWidgetField::Username => match (key.modifiers, key.code) {
                     _ => {
