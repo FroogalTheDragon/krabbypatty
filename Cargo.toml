@@ -14,6 +14,7 @@ tui-input = { version = "0.15.5", features = ["ratatui"] }
 turso = "0.8.4"
 tokio = { version = "1.54.1", features = ["full"] }
 age = "0.13.0"
+homedir = "0.3.6"
 
 # Read the optimization guideline for more details: https://ratatui.rs/recipes/apps/release-your-app/#optimizations
 [profile.release]
