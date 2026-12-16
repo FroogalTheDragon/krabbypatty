@@ -3,6 +3,7 @@ use age::{
     pq::{Identity, Recipient},
     secrecy::SecretString,
 };
+use argon2::{Algorithm, Argon2, Params, PasswordHasher, Version};
 use std::{
     io::{self, Read, Write},
     iter,
@@ -54,6 +55,25 @@ pub fn decrypt_from_passphrase(
 /// Perform a decryption operation on the ciphertext
 pub fn decrypt(key: &Identity, ciphertext: &Vec<u8>) -> Result<Vec<u8>, age::DecryptError> {
     Ok(age::decrypt(key, ciphertext)?)
+}
+
+// PASSWORD HASHING FOR LOGIN
+
+/// Build an argon2 hasher with a pepper
+pub fn build_argon2(pepper: &str) -> argon2::Result<Argon2<'_>> {
+    Ok(Argon2::new_with_secret(
+        pepper.as_bytes(),
+        Algorithm::default(),
+        Version::default(),
+        Params::default(),
+    )?)
+}
+
+
+pub fn hash_login_password(argon2: &Argon2, password: &str) -> argon2::password_hash::Result<String> {
+    // let argon2 = 
+    let password_hash = argon2.hash_password(password.as_bytes())?.to_string();
+    Ok(password_hash.to_string())
 }
 
 #[cfg(test)]
@@ -114,5 +134,18 @@ mod tests {
 
         // Make sure the length of the plainte
         assert!(plaintext.len() == test_plaintext.len());
+    }
+
+    #[test]
+    fn test_build_argon2() {
+        let test_argon2 = build_argon2("test pepper");
+        assert!(test_argon2.is_ok());
+    }
+
+    #[test]
+    fn test_hash_login_password() {
+        let test_argon2 = build_argon2("test pepper").unwrap();
+        let test_password_hash = hash_login_password(&test_argon2, "password123");
+        assert!(test_password_hash.is_ok());
     }
 }
