@@ -1,4 +1,4 @@
-use turso::{Builder, Database};
+use turso::{Builder, Connection, Database};
 
 pub struct PasswordDb {
     path: String,
@@ -32,6 +32,21 @@ impl PasswordDb {
         Ok(())
     }
 }
+
+/// Create a table to store the username and hashed password to login to krabbypatty
+pub async fn create_login_credentials_table(db_conn: &Connection) -> turso::Result<()> {
+    db_conn
+        .execute(
+            "CREATE TABLE IF NOT EXISTS login (username TEXT NOT NULL, password TEXT NOT NULL)",
+            (),
+        )
+        .await?;
+    Ok(())
+}
+
+// pub fn store_login_credentials(db_conn: Connection) -> turso::Result<()> {
+//     db_conn.execute("sql", params)
+// }
 
 #[cfg(test)]
 mod tests {
@@ -70,6 +85,29 @@ mod tests {
         }
 
         // Clean up after tests
+        cleanup_tests();
+    }
+
+    #[tokio::test]
+    async fn test_create_login_credentials_table() {
+        // Create and connect to test database
+        let test_db = PasswordDb::new("test.db".into());
+        let test_db_handle = test_db.build().await.unwrap();
+        let db_conn = test_db_handle.connect().unwrap();
+
+        let expected_values = vec!["username", "password"];
+
+        create_login_credentials_table(&db_conn).await.unwrap();
+
+        let mut query = db_conn.query("PRAGMA table_info(login)", ()).await.unwrap();
+        
+        let mut index = 0;
+        while let Some(row) = query.next().await.unwrap() {
+            let column_name: String = row.get(1).unwrap();
+            assert_eq!(column_name, expected_values[index]);
+            index += 1;
+        }
+
         cleanup_tests();
     }
 }
