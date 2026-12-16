@@ -43,7 +43,7 @@ impl Login {
             .block(Block::bordered().style(username_style).title("Username"))
             .render(self.username_area, buf);
 
-        Paragraph::new(self.password.value())
+        Paragraph::new("*".repeat(self.password.value().chars().count()))
             .style(password_style)
             .block(Block::bordered().title("Password"))
             .render(self.password_area, buf);
